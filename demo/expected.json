@@ -1,0 +1,13 @@
+{
+  "bad-image-tag": "image-pull",
+  "billing-worker": "start-failure",
+  "checkout": "missing-reference",
+  "memory-hog": "oom-killed",
+  "orders-api": "crash-loop",
+  "payments": "missing-reference",
+  "reports": "unschedulable",
+  "search-index": "unschedulable",
+  "storefront": "probe",
+  "uploads": "pvc",
+  "healthy-web": null
+}
