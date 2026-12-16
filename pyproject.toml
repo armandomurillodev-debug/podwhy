@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "podwhy"
+version = "0.1.0"
+description = "Explain in plain language why a Kubernetes pod is failing, with evidence and a suggested fix."
+readme = "README.md"
+license = { text = "MIT" }
+authors = [{ name = "Armando Murillo" }]
+requires-python = ">=3.10"
+dependencies = [
+    "kubernetes>=29.0",
+]
+keywords = ["kubernetes", "k8s", "troubleshooting", "kubectl", "crashloopbackoff", "sre", "devops"]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Topic :: System :: Systems Administration",
+    "Environment :: Console",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "ruff>=0.6"]
+
+[project.scripts]
+podwhy = "podwhy.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
