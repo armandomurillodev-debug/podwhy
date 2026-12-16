@@ -1,0 +1,60 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install
+        run: pip install -e ".[dev]"
+      - name: Lint
+        run: ruff check . && ruff format --check .
+      - name: Test
+        run: pytest -q
+
+  # Deploy the broken examples to a real (kind) cluster and check that podwhy
+  # names the right cause for each one.
+  e2e:
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+      - name: Install
+        run: pip install -e .
+      - name: Create kind cluster
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: podwhy-demo
+      - name: Deploy broken workloads
+        run: |
+          kubectl apply -f examples/broken/00-namespace.yaml
+          kubectl apply -f examples/broken/
+      - name: Let them fail, then check every diagnosis
+        run: |
+          sleep 60
+          for attempt in 1 2 3 4 5; do
+            podwhy -n podwhy-demo --all -o json > diagnoses.json || true
+            if python demo/check_demo.py < diagnoses.json; then exit 0; fi
+            echo "Not settled yet (attempt $attempt), waiting 30s"
+            sleep 30
+          done
+          exit 1
+      - name: Show the report
+        if: always()
+        run: |
+          kubectl -n podwhy-demo get pods
+          podwhy -n podwhy-demo || true
