@@ -1,0 +1,47 @@
+# Read-only permissions podwhy needs, for running it with a dedicated
+# service account (for example from a CI job or an in-cluster CronJob).
+#
+# podwhy degrades gracefully: anything it isn't allowed to read is treated
+# as "unknown" rather than "missing", so you can drop rules you don't want.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: podwhy-reader
+rules:
+  - apiGroups: [""]
+    resources: [pods, pods/log, events, nodes, persistentvolumeclaims, configmaps]
+    verbs: [get, list]
+  # podwhy only reads Secret key names, never values, to spot a missing key.
+  # `get` on Secrets still returns the values to whoever holds this role, so
+  # remove this rule if that's too broad for your cluster.
+  - apiGroups: [""]
+    resources: [secrets]
+    verbs: [get]
+  - apiGroups: [apps]
+    resources: [deployments, replicasets, statefulsets, daemonsets]
+    verbs: [get, list]
+  - apiGroups: [batch]
+    resources: [jobs]
+    verbs: [get]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [list]
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: podwhy
+  namespace: default
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: podwhy-reader
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: podwhy-reader
+subjects:
+  - kind: ServiceAccount
+    name: podwhy
+    namespace: default
