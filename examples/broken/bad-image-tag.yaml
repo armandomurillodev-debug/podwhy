@@ -1,0 +1,20 @@
+# The tag was never pushed: ImagePullBackOff
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bad-image-tag
+  namespace: podwhy-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: bad-image-tag}
+  template:
+    metadata:
+      labels: {app: bad-image-tag}
+    spec:
+      containers:
+        - name: web
+          image: nginx:1.99-doesnotexist
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 64Mi}

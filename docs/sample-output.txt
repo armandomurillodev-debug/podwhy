@@ -1,0 +1,194 @@
+$ kubectl -n podwhy-demo get pods
+NAME                              READY   STATUS                       RESTARTS      AGE
+bad-image-tag-75c7dbdcb8-zbxzv    0/1     ImagePullBackOff             0             2m50s
+billing-worker-74d94df59d-jsv9z   0/1     RunContainerError            4 (69s ago)   2m50s
+checkout-854bcc999c-67q47         0/1     CreateContainerConfigError   0             2m50s
+healthy-web-55c5957849-xmlwz      1/1     Running                      0             2m50s
+memory-hog-5765dfbc89-5x49z       0/1     CrashLoopBackOff             4 (78s ago)   2m50s
+orders-api-84c4b97495-z67j8       0/1     CrashLoopBackOff             4 (77s ago)   2m50s
+payments-76456b5b59-qt2g4         0/1     CreateContainerConfigError   0             2m50s
+reports-794db6f4cc-jrdrg          0/1     Pending                      0             2m49s
+search-index-6b6866b4cb-krgbw     0/1     Pending                      0             2m50s
+storefront-6c8769979b-7xxp6       0/1     CrashLoopBackOff             5 (53s ago)   2m50s
+uploads-d65d7c877-9t4vp           0/1     Pending                      0             2m50s
+
+$ podwhy -n podwhy-demo
+Checked 11 pod(s) in namespace "podwhy-demo": 10 need attention.
+
+  ✖ bad-image-tag-75c7dbdcb8-zbxzv   ImagePullBackOff            Image "nginx:1.99-doesnotexist" doesn't exist
+  ✖ billing-worker-74d94df59d-jsv9z  RunContainerError           The command for container "worker" doesn't exist in the image
+  ✖ checkout-854bcc999c-67q47        CreateContainerConfigError  ConfigMap "checkout-settings" doesn't exist
+  ✖ memory-hog-5765dfbc89-5x49z      CrashLoopBackOff            Container "worker" is being killed for running out of memory (OOMKilled)
+  ✖ orders-api-84c4b97495-z67j8      CrashLoopBackOff            Container "api" keeps crashing (exit code 1)
+  ✖ payments-76456b5b59-qt2g4        CreateContainerConfigError  Secret "payments-db" has no key "password"
+  ✖ reports-794db6f4cc-jrdrg         Pending                     Pod can't be scheduled: not enough free CPU for its requests (reports=64)
+  ✖ search-index-6b6866b4cb-krgbw    Pending                     Pod can't be scheduled: no node has the labels it asks for (disktype=ssd)
+  ✖ storefront-6c8769979b-7xxp6      CrashLoopBackOff            Liveness probe is restarting container "nginx"
+  ✖ uploads-d65d7c877-9t4vp          Pending                     StorageClass "fast-ssd" doesn't exist
+
+Pod podwhy-demo/bad-image-tag-75c7dbdcb8-zbxzv
+  Status ImagePullBackOff · Ready 0/1 · Restarts 0 · Node podwhy-control-plane · Deployment bad-image-tag (0/1 ready)
+
+  ✖ Image "nginx:1.99-doesnotexist" doesn't exist
+    The registry has no image by that name and tag ("1.99-doesnotexist"). Usually the tag is
+    mistyped, was never pushed, or the CI build that should have pushed it failed.
+    Evidence
+      - container "web" is waiting: ImagePullBackOff
+      - image: nginx:1.99-doesnotexist
+      - event Failed: Failed to pull image "nginx:1.99-doesnotexist": rpc error: code =
+        NotFound desc = failed to pull and unpack image
+        "docker.io/library/nginx:1.99-doesnotexist": failed to resolve reference
+        "docker.io/library/nginx:1.99-doesnotexist":
+        docker.io/library/nginx:1.99-doesnotexist: not found
+    Fix
+      Push the missing tag, or point the workload at a tag that exists.
+      $ kubectl -n podwhy-demo set image deployment/bad-image-tag web=<image>:<tag-that-exists>
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/billing-worker-74d94df59d-jsv9z
+  Status RunContainerError · Ready 0/1 · Restarts 4 · Node podwhy-control-plane · Deployment billing-worker (0/1 ready)
+
+  ✖ The command for container "worker" doesn't exist in the image
+    The container runtime tried to start the command but there is no such file in the image.
+    Either the command or path is misspelled, or the file was never copied into the image.
+    Evidence
+      - container "worker": exec: "/app/start-worker.sh": stat /app/start-worker.sh: no such
+        file or directory
+      - command: /app/start-worker.sh
+    Fix
+      Fix `command`/`args` in the manifest, or check what's in the image with `docker run
+      --rm -it --entrypoint sh busybox:1.36`.
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/checkout-854bcc999c-67q47
+  Status CreateContainerConfigError · Ready 0/1 · Restarts 0 · Node podwhy-control-plane · Deployment checkout (0/1 ready)
+
+  ✖ ConfigMap "checkout-settings" doesn't exist
+    The pod needs the ConfigMap "checkout-settings" but there is no such ConfigMap in
+    namespace "podwhy-demo", so the kubelet can't build the container's environment or
+    volumes and won't start it. It's usually a typo, an object created in another namespace,
+    or a step in the deploy that didn't run.
+    Evidence
+      - referenced by envFrom in container "checkout"
+      - event Failed (x15): Error: configmap "checkout-settings" not found
+    Fix
+      Create the ConfigMap (or fix the name in the manifest). The pod retries on its own
+      once it exists.
+      $ kubectl -n podwhy-demo get configmaps
+      $ kubectl -n podwhy-demo create configmap checkout-settings --from-literal=KEY=VALUE
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/memory-hog-5765dfbc89-5x49z
+  Status CrashLoopBackOff · Ready 0/1 · Restarts 4 · Node podwhy-control-plane · Deployment memory-hog (0/1 ready)
+
+  ✖ Container "worker" is being killed for running out of memory (OOMKilled)
+    The container used more than its 32Mi memory limit, so the kernel killed it. It has
+    restarted 4 time(s) and will keep being killed until it fits in its limit.
+    Evidence
+      - container "worker" last terminated: reason=OOMKilled exitCode=137
+      - restarts: 4
+      - memory limit: 32Mi, request: 32Mi
+      - log (previous run): loading cache...
+    Fix
+      If the app really needs more memory, raise the limit (for example to 64Mi). If memory
+      grows until it dies, look for a leak or an unbounded cache.
+      $ kubectl -n podwhy-demo set resources deployment/memory-hog -c worker --limits=memory=64Mi --requests=memory=64Mi
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/orders-api-84c4b97495-z67j8
+  Status CrashLoopBackOff · Ready 0/1 · Restarts 4 · Node podwhy-control-plane · Deployment orders-api (0/1 ready)
+
+  ✖ Container "api" keeps crashing (exit code 1)
+    The container exited with code 1, a general application error. The application started
+    and then stopped itself because something went wrong. The reason is almost always in its
+    own log output. It has restarted 4 time(s); Kubernetes waits longer between each retry
+    (CrashLoopBackOff).
+    Evidence
+      - container "api": CrashLoopBackOff, last exit code 1 (Error)
+      - log (previous run): orders-api 2.3.1 starting
+      - log (previous run): connecting to database at postgres.podwhy-demo.svc:5432
+      - log (previous run): FATAL: could not connect to server: Connection refused
+    Fix
+      The app couldn't reach something it depends on (a database, API or other service).
+      Check the hostname and port it uses, and that the target Service has endpoints.
+      $ kubectl -n podwhy-demo logs orders-api-84c4b97495-z67j8 -c api --previous
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/payments-76456b5b59-qt2g4
+  Status CreateContainerConfigError · Ready 0/1 · Restarts 0 · Node podwhy-control-plane · Deployment payments (0/1 ready)
+
+  ✖ Secret "payments-db" has no key "password"
+    The Secret exists, but the pod asks for key "password", which isn't in it. Keys are
+    case-sensitive, so check for typos and different spellings.
+    Evidence
+      - referenced by env DB_PASSWORD in container "payments"
+      - keys in Secret "payments-db": db-password, username
+    Fix
+      Add the key "password" to the Secret, or change the pod to use an existing key.
+      $ kubectl -n podwhy-demo describe secret payments-db
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/reports-794db6f4cc-jrdrg
+  Status Pending · Ready 0/1 · Restarts 0 · Deployment reports (0/1 ready)
+
+  ✖ Pod can't be scheduled: not enough free CPU for its requests (reports=64)
+    The cluster's only node can't take the pod:
+      - 1 node(s): not enough free CPU for its requests (reports=64)
+    Evidence
+      - scheduler: 0/1 nodes are available: 1 Insufficient cpu. preemption: 0/1 nodes are
+        available: 1 Preemption is not helpful for scheduling.
+    Fix
+      Lower the cpu request if it's larger than the app needs, free capacity, or add nodes.
+      Requests reserve capacity even when the app is idle.
+      $ kubectl describe nodes | grep -A 8 'Allocated resources'
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/search-index-6b6866b4cb-krgbw
+  Status Pending · Ready 0/1 · Restarts 0 · Deployment search-index (0/1 ready)
+
+  ✖ Pod can't be scheduled: no node has the labels it asks for (disktype=ssd)
+    The cluster's only node can't take the pod:
+      - 1 node(s): no node has the labels it asks for (disktype=ssd)
+    Evidence
+      - scheduler: 0/1 nodes are available: 1 node(s) didn't match Pod's node
+        affinity/selector. preemption: 0/1 nodes are available: 1 Preemption is not helpful
+        for scheduling.
+    Fix
+      Fix the nodeSelector/affinity in the manifest, or label a node to match.
+      $ kubectl get nodes --show-labels
+      $ kubectl label node <node-name> disktype=ssd
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/storefront-6c8769979b-7xxp6
+  Status CrashLoopBackOff · Ready 0/1 · Restarts 5 · Node podwhy-control-plane · Deployment storefront (0/1 ready)
+
+  ✖ Liveness probe is restarting container "nginx"
+    Kubernetes kills and restarts a container whose liveness probe keeps failing. It has
+    restarted 5 time(s). Likely cause: the probe checks port 8080, but the container
+    declares port(s) 80.
+    Evidence
+      - event Unhealthy (x12): Liveness probe failed: Get "http://10.244.0.18:8080/": dial
+        tcp 10.244.0.18:8080: connect: connection refused
+      - liveness probe: HTTP GET http://:8080/, first after 2s, every 3s, timeout 1s, fails
+        after 2 misses
+      - container ports: 80
+    Fix
+      Point the probe at port 80, where the app listens.
+      $ kubectl -n podwhy-demo get deployment/storefront -o yaml | grep -A 8 livenessProbe
+────────────────────────────────────────────────────────────────────────────────────────────
+Pod podwhy-demo/uploads-d65d7c877-9t4vp
+  Status Pending · Ready 0/1 · Restarts 0 · Deployment uploads (0/1 ready)
+
+  ✖ StorageClass "fast-ssd" doesn't exist
+    PVC "uploads" asks for StorageClass "fast-ssd", which isn't defined in the cluster, so
+    nothing will ever provision a volume for it and the pod stays Pending.
+    Evidence
+      - PVC "uploads" is Pending, storageClassName=fast-ssd
+      - event ProvisioningFailed (x12): storageclass.storage.k8s.io "fast-ssd" not found
+      - StorageClasses in the cluster: standard
+    Fix
+      Change storageClassName to one that exists. A PVC's storage class can't be edited, so
+      delete and recreate the claim.
+      $ kubectl get storageclass
+
+  ▲ Pod can't be scheduled: its PersistentVolumeClaim isn't bound to a volume yet
+    The cluster's only node can't take the pod:
+      - its PersistentVolumeClaim isn't bound to a volume yet
+    Evidence
+      - scheduler: 0/1 nodes are available: pod has unbound immediate
+        PersistentVolumeClaims. not found
+    Fix
+      Fix the claim first (see the storage finding).
+      $ kubectl -n podwhy-demo get pvc

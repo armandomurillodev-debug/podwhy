@@ -1,0 +1,22 @@
+# The process keeps allocating memory until it hits its 32Mi limit: OOMKilled
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: memory-hog
+  namespace: podwhy-demo
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: memory-hog}
+  template:
+    metadata:
+      labels: {app: memory-hog}
+    spec:
+      containers:
+        - name: worker
+          image: busybox:1.36
+          # tail looks for a newline in /dev/zero that never comes, buffering forever
+          command: ["sh", "-c", "echo 'loading cache...'; tail /dev/zero"]
+          resources:
+            requests: {cpu: 10m, memory: 32Mi}
+            limits: {memory: 32Mi}
